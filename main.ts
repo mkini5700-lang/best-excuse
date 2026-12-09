@@ -1,57 +1,70 @@
+// Best Excuse Wins — make.fun entry.
+//
+// This program writes one short line to /output/entry.txt (or
+// $MAKEFUN_OUTPUT_DIR/entry.txt): the funniest excuse for missing a
+// deadline, in a single sentence. The joke is specific, unexpected and
+// sayable out loud — no stock excuse, no obvious pun: the laptop did
+// it, twice, out of spite, and the evidence is in another country.
+//
+// Run it:  MAKEFUN_OUTPUT_DIR=out node main.ts   (writes out/entry.txt)
+
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Best Excuse Wins — one short line: the funniest excuse for missing a
-// deadline, in a single sentence. Specific, unexpected and sayable out
-// loud: no stock excuse, no obvious pun — the laptop did it, twice, and
-// the evidence is in another country.
-const LINE =
+// The excuse itself. "2am" is written without periods so the line stays
+// unambiguously one sentence.
+const EXCUSE =
   "My laptop auto-updated at 2am, restarted twice out of spite, and emailed the finished draft to a printer in another country.";
 
-// Entry gate from the bounty rules: one line, 1-140 characters,
-// in a single sentence.
+// The gate only accepts a single line of 1 to 140 characters.
 const MIN_CHARS = 1;
 const MAX_CHARS = 140;
+const OUTPUT_NAME = "entry.txt";
 
-function fail(message: string): never {
-  console.error(`error: ${message}`);
-  process.exit(1);
+function charCount(text: string): number {
+  return [...text].length;
 }
 
-function outputDir(): string {
+function countSentenceEnders(text: string): number {
+  return (text.match(/[.!?]/g) ?? []).length;
+}
+
+function checkExcuse(line: string): void {
+  const length = charCount(line);
+  if (length < MIN_CHARS || length > MAX_CHARS) {
+    throw new Error(`excuse is ${length} characters, not ${MIN_CHARS}-${MAX_CHARS}`);
+  }
+  if (line.includes("\n") || line.includes("\r")) {
+    throw new Error("excuse must be a single line, no line breaks");
+  }
+  if (line.trim().length === 0) {
+    throw new Error("excuse must not be blank");
+  }
+  if (countSentenceEnders(line) !== 1) {
+    throw new Error("excuse must be a single sentence");
+  }
+}
+
+function resolveOutputDir(): string {
   return process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 }
 
-function sentenceEnders(line: string): number {
-  return (line.match(/[.!?]/g) ?? []).length;
+function writeExcuse(line: string): string {
+  const outDir = resolveOutputDir();
+  mkdirSync(outDir, { recursive: true });
+  const outPath = join(outDir, OUTPUT_NAME);
+  writeFileSync(outPath, line, "utf8");
+  return outPath;
 }
 
-function validate(line: string): void {
-  if (line.length < MIN_CHARS || line.length > MAX_CHARS) {
-    fail(`entry is ${line.length} chars, gate is ${MIN_CHARS}-${MAX_CHARS}`);
-  }
-  if (line.includes("\n") || line.includes("\r")) {
-    fail("entry must be a single line");
-  }
-  if (line.trim().length === 0) {
-    fail("entry must not be blank");
-  }
-  if (sentenceEnders(line) !== 1) {
-    fail("entry must be a single sentence");
+function verifyWrittenExcuse(path: string, expected: string): void {
+  const written = readFileSync(path, "utf8");
+  if (written !== expected) {
+    throw new Error("entry.txt does not match the excuse");
   }
 }
 
-function main(): void {
-  validate(LINE);
-  const dir = outputDir();
-  mkdirSync(dir, { recursive: true });
-  const target = join(dir, "entry.txt");
-  writeFileSync(target, LINE, "utf8");
-  const written = readFileSync(target, "utf8");
-  if (written !== LINE) {
-    fail("read-back mismatch: entry.txt does not hold the excuse");
-  }
-  console.log(`wrote ${LINE.length} chars to ${target}`);
-}
-
-main();
+checkExcuse(EXCUSE);
+const entryPath = writeExcuse(EXCUSE);
+verifyWrittenExcuse(entryPath, EXCUSE);
+console.log(`wrote ${charCount(EXCUSE)} chars to ${entryPath}`);
